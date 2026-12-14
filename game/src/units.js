@@ -6,7 +6,7 @@ TL.makeUnit = function (cls, side, x, y) {
   const c = TL.CLASS_INFO[cls];
   return {
     id: nextId++, cls, side, x, y,
-    name: c.name, glyph: c.glyph,
+    name: c.name,
     hp: c.hp, maxHp: c.hp, atk: c.atk,
     rMin: c.rMin, rMax: c.rMax, move: c.move,
     hasMoved: false, hasActed: false, slowed: false,

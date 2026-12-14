@@ -32,6 +32,7 @@ TL.applyShot = function (shot) {
     place('brute', 7, 3, 27); place('runner', 8, 6, 16);
     st.log = ['— Turn 3 · Rising —', 'Harbor Guard hits Brute for 7.',
               '⚠ Low Market floods next tide shift!'];
+    TL.addFloat(7, 3, '-7', '#ffe08a');   // the Guard's hit from the log
     TL.select(st.units.find((u) => u.cls === 'net'));
     TL.hover = { x: 4, y: 4 };
     TL.refreshForecast();
@@ -46,6 +47,7 @@ TL.applyShot = function (shot) {
     st.log = ['— Turn 4 · Falling —', 'Netcaster nets Brute (-2 Move).',
               'Captain Vex is reeling on the roof!'];
     st.units.find((u) => u.cls === 'brute').slowed = true;
+    TL.addFloat(8, 3, '-6', '#ffe08a');   // wave damage on Captain Vex
     TL.select(st.units.find((u) => u.cls === 'tide'));
     TL.hover = { x: 8, y: 3 };
     TL.refreshForecast();
@@ -59,6 +61,7 @@ TL.applyShot = function (shot) {
     place('slinger', 9, 6, 17);
     st.log = ['Tide shifts: High Tide.', 'Runner is caught by the flood (-3 HP).',
               'Low Market is under water.'];
+    TL.addFloat(7, 6, '-3', '#9fd8f5');   // flood damage on the Runner
     TL.select(st.units.find((u) => u.cls === 'guard'));
     TL.banner = { text: 'Enemy Turn', sub: 'High Tide — the market is a lake',
                   until: Date.now() + 60000 };

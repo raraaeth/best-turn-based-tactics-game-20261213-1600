@@ -26,4 +26,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
   }
-}).listen(8080, () => console.log('Tidebound Ledger at http://localhost:8080'));
+}).listen(8080, () => console.log('Tidebound Ledger: Harbor Tactics Where the Rising Tide Rewrites the Battlefield at http://localhost:8080'));

@@ -1,4 +1,5 @@
-// Tidebound Ledger — shared constants, palette and the seeded RNG.
+// Tidebound Ledger: Harbor Tactics Where the Rising Tide Rewrites the
+// Battlefield — shared constants, palette and the seeded RNG.
 'use strict';
 const TL = {
   W: 1280, H: 720,
@@ -50,26 +51,27 @@ TL.COLORS = {
   panel: '#12233c', panelEdge: '#2a4468', card: '#182d4d',
   player: '#3fa9f5', playerDark: '#1c6fb8',
   enemy: '#f0564a', enemyDark: '#b02e26',
-  gold: '#f2c14e', move: 'rgba(63,169,245,0.42)', attack: 'rgba(240,86,74,0.5)',
+  gold: '#f2c14e', move: 'rgba(56,189,248,0.52)', moveEdge: '#bae6fd',
+  attack: 'rgba(239,68,68,0.48)', attackEdge: '#ff7a6e',
   threat: 'rgba(199,44,214,0.30)', threatEdge: 'rgba(232,121,249,0.85)',
   good: '#57d977', bad: '#ff7a6e',
 };
 
 TL.CLASS_INFO = {
-  guard:   { name: 'Harbor Guard', glyph: 'G', hp: 30, atk: 9,  rMin: 1, rMax: 1, move: 4,
+  guard:   { name: 'Harbor Guard', hp: 30, atk: 9,  rMin: 1, rMax: 1, move: 4,
              trait: 'Tank. Soaks hits on the dock line.' },
-  net:     { name: 'Netcaster',    glyph: 'N', hp: 20, atk: 6,  rMin: 1, rMax: 2, move: 5,
+  net:     { name: 'Netcaster',    hp: 20, atk: 6,  rMin: 1, rMax: 2, move: 5,
              trait: 'Nets slow the target: -2 Move next turn.' },
-  tide:    { name: 'Tidecaller',   glyph: 'T', hp: 18, atk: 8,  rMin: 1, rMax: 3, move: 4,
+  tide:    { name: 'Tidecaller',   hp: 18, atk: 8,  rMin: 1, rMax: 3, move: 4,
              trait: 'Wave shoves the target 1 tile away.' },
-  crane:   { name: 'Crane Archer', glyph: 'A', hp: 19, atk: 8,  rMin: 2, rMax: 3, move: 4,
+  crane:   { name: 'Crane Archer', hp: 19, atk: 8,  rMin: 2, rMax: 3, move: 4,
              trait: '+3 damage when firing from a roof.' },
-  runner:  { name: 'Runner',       glyph: 'R', hp: 16, atk: 6,  rMin: 1, rMax: 1, move: 6,
+  runner:  { name: 'Runner',       hp: 16, atk: 6,  rMin: 1, rMax: 1, move: 6,
              trait: 'Fast smuggler courier.' },
-  brute:   { name: 'Brute',        glyph: 'B', hp: 34, atk: 10, rMin: 1, rMax: 1, move: 3,
+  brute:   { name: 'Brute',        hp: 34, atk: 10, rMin: 1, rMax: 1, move: 3,
              trait: 'Huge HP, heavy fists.' },
-  slinger: { name: 'Slinger',      glyph: 'S', hp: 17, atk: 7,  rMin: 1, rMax: 2, move: 4,
+  slinger: { name: 'Slinger',      hp: 17, atk: 7,  rMin: 1, rMax: 2, move: 4,
              trait: 'Lobs stones from behind cargo.' },
-  captain: { name: 'Captain Vex',  glyph: '★', hp: 36, atk: 11, rMin: 1, rMax: 2, move: 4,
+  captain: { name: 'Captain Vex',  hp: 36, atk: 11, rMin: 1, rMax: 2, move: 4,
              trait: 'Smuggler captain. Ends the ledger.' },
 };

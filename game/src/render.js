@@ -49,10 +49,10 @@ TL.draw = function (ctx) {
 function drawHeader(ctx) {
   const st = TL.state, C = TL.COLORS, lv = TL.LEVELS[st.levelIdx];
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = C.gold; ctx.font = 'bold 30px Georgia, serif';
-  ctx.fillText('⚓ TIDEBOUND LEDGER', 28, 42);
-  ctx.fillStyle = C.dim; ctx.font = '15px system-ui, sans-serif';
-  ctx.fillText('Harbor ' + (st.levelIdx + 1) + '/3 · ' + lv.name + ' — ' + lv.sub, 28, 66);
+  ctx.fillStyle = C.gold; ctx.font = 'bold 29px Georgia, serif';
+  ctx.fillText('⚓ TIDEBOUND LEDGER', 28, 38);
+  ctx.fillStyle = '#9fd8f5'; ctx.font = 'italic bold 16.5px Georgia, serif';
+  ctx.fillText('Harbor Tactics Where the Rising Tide Rewrites the Battlefield', 28, 62);
   // Terrain legend chips.
   const chips = [['D', 'Dock'], ['L', 'Low Market'], ['H', 'Roof +2 DEF'],
                  ['C', 'Cargo cover'], ['B', 'Bridge'], ['W', 'Deep Water']];
@@ -67,7 +67,7 @@ function drawHeader(ctx) {
     x += 24 + ctx.measureText(label).width + 14;
   }
   ctx.fillStyle = C.faint; ctx.font = '12px system-ui, sans-serif';
-  ctx.fillText('Click a warden → blue tiles move · red foe attacks · Arrows+Enter · E = End Turn · T = Threat · Esc = cancel', 28, 706);
+  ctx.fillText('Cyan tiles = move range (number = cost) · red brackets = attack range · ⚔ foe = target · E = End Turn · T = Threat · Esc = cancel', 28, 706);
 }
 
 function drawBoard(ctx) {
@@ -221,79 +221,331 @@ function drawThreat(ctx) {
   }
 }
 
+// Range overlay for the selected warden, readable at a glance:
+//  - cyan filled tiles = everywhere it can MOVE this turn (number = cost)
+//  - red corner brackets = every tile inside its WEAPON range from here
+//  - red filled tile + crosshair + ⚔ badge = an enemy it can hit now
+//  - dotted gold line = the path it would walk to the hovered move tile
 function drawHighlights(ctx) {
   const st = TL.state, T = TL.TILE, sel = st.selected;
   if (!sel || sel.hp <= 0 || st.phase !== 'player' || sel.hasActed || st.over) return;
+  let reach = null;
   if (!sel.hasMoved) {
-    for (const node of TL.reachable(sel).values()) {
+    reach = TL.reachable(sel);
+    for (const node of reach.values()) {
       if (node.x === sel.x && node.y === sel.y) continue;
+      const px = TL.BX + node.x * T, py = TL.BY + node.y * T;
       ctx.fillStyle = TL.COLORS.move;
-      rr(ctx, TL.BX + node.x * T + 3, TL.BY + node.y * T + 3, T - 6, T - 6, 9); ctx.fill();
-      ctx.strokeStyle = 'rgba(140,210,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,.85)';
-      ctx.beginPath(); ctx.arc(TL.tileCX(node.x), TL.tileCY(node.y), 3, 0, 7); ctx.fill();
+      rr(ctx, px + 2, py + 2, T - 4, T - 4, 9); ctx.fill();
+      ctx.strokeStyle = TL.COLORS.moveEdge; ctx.lineWidth = 2; ctx.stroke();
+      if (!TL.unitAt(node.x, node.y)) {
+        ctx.fillStyle = 'rgba(255,255,255,.9)';
+        ctx.beginPath(); ctx.arc(TL.tileCX(node.x), TL.tileCY(node.y), 3.5, 0, 7); ctx.fill();
+      }
+      // movement cost of entering this tile, bottom-right pill
+      ctx.fillStyle = 'rgba(6,40,66,.85)';
+      rr(ctx, px + T - 21, py + T - 19, 17, 15, 4); ctx.fill();
+      ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(node.cost), px + T - 12.5, py + T - 7.5);
+      ctx.textAlign = 'left';
     }
   }
+  // Weapon-range ring (rMin..effRMax diamond) as red corner brackets, drawn
+  // over the cyan so a tile that is both reachable and in range shows both.
+  const rMax = TL.effRMax(sel);
+  ctx.strokeStyle = 'rgba(255,96,82,.95)'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+  for (let dy = -rMax; dy <= rMax; dy++) for (let dx = -rMax; dx <= rMax; dx++) {
+    const d = Math.abs(dx) + Math.abs(dy);
+    if (d < sel.rMin || d > rMax) continue;
+    const tx = sel.x + dx, ty = sel.y + dy;
+    if (!TL.inBoard(tx, ty)) continue;
+    const px = TL.BX + tx * T + 5, py = TL.BY + ty * T + 5, q = T - 10, arm = 13;
+    ctx.beginPath();
+    ctx.moveTo(px, py + arm); ctx.lineTo(px, py); ctx.lineTo(px + arm, py);
+    ctx.moveTo(px + q - arm, py); ctx.lineTo(px + q, py); ctx.lineTo(px + q, py + arm);
+    ctx.moveTo(px + q, py + q - arm); ctx.lineTo(px + q, py + q); ctx.lineTo(px + q - arm, py + q);
+    ctx.moveTo(px + arm, py + q); ctx.lineTo(px, py + q); ctx.lineTo(px, py + q - arm);
+    ctx.stroke();
+  }
+  // Enemies that can be hit right now: red fill, crosshair, sword badge.
   for (const t of TL.targetsFrom(sel, sel.x, sel.y)) {
+    const px = TL.BX + t.x * T, py = TL.BY + t.y * T;
     ctx.fillStyle = TL.COLORS.attack;
-    rr(ctx, TL.BX + t.x * T + 3, TL.BY + t.y * T + 3, T - 6, T - 6, 9); ctx.fill();
-    ctx.strokeStyle = '#ff8a7d'; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 15px system-ui, sans-serif';
+    rr(ctx, px + 2, py + 2, T - 4, T - 4, 9); ctx.fill();
+    ctx.strokeStyle = TL.COLORS.attackEdge; ctx.lineWidth = 3; ctx.stroke();
+    const cx = TL.tileCX(t.x), cy = TL.tileCY(t.y);
+    ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(cx, cy, 30, 0, 7); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 36, cy); ctx.lineTo(cx - 24, cy);
+    ctx.moveTo(cx + 24, cy); ctx.lineTo(cx + 36, cy);
+    ctx.moveTo(cx, cy - 36); ctx.lineTo(cx, cy - 24);
+    ctx.stroke();
+    ctx.fillStyle = '#b02e26';
+    rr(ctx, px + 3, py + 3, 22, 20, 5); ctx.fill();
+    ctx.strokeStyle = '#ffd2cc'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 14px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('⚔', TL.tileCX(t.x), TL.BY + t.y * T + 17);
+    ctx.fillText('⚔', px + 14, py + 18);
     ctx.textAlign = 'left';
+  }
+  // Dotted path preview to the hovered reachable tile.
+  const cur = TL.hover || TL.cursor;
+  if (reach && cur && reach.has(TL.key(cur.x, cur.y)) &&
+      !(cur.x === sel.x && cur.y === sel.y) && !TL.unitAt(cur.x, cur.y)) {
+    const path = TL.pathTo(reach, cur.x, cur.y);
+    ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.setLineDash([1, 10]);
+    ctx.beginPath();
+    path.forEach((n, i) => {
+      const x = TL.tileCX(n.x), y = TL.tileCY(n.y);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke(); ctx.setLineDash([]);
   }
 }
 
+// ---- Unit sprites -------------------------------------------------------
+// Hand-drawn vector figures (canvas paths only, no images, no network):
+// every class has its own silhouette, hat and weapon so it reads at board
+// scale, wardens in blues/teals with gold trim, smugglers in reds/rust.
+// Local space: origin at figure centre, feet at y=+26, head top ~y=-30.
+const SPRITE_STYLE = {
+  guard:   { coat: '#2f6db3', trim: '#f2c14e', skin: '#f2c79b', pants: '#33415c' },
+  net:     { coat: '#0e7c86', trim: '#a7e8e0', skin: '#e8b088', pants: '#274156' },
+  tide:    { coat: '#2743a6', trim: '#7fd4ff', skin: '#f2c79b', pants: '#1d2c5e' },
+  crane:   { coat: '#1f7a5c', trim: '#f2c14e', skin: '#e8b088', pants: '#3a4a3a' },
+  runner:  { coat: '#c2502e', trim: '#ffd34d', skin: '#e8b088', pants: '#4a3226' },
+  brute:   { coat: '#8e2f26', trim: '#5d4526', skin: '#d99a6c', pants: '#3d2c22' },
+  slinger: { coat: '#a63d40', trim: '#e8b25a', skin: '#f2c79b', pants: '#4a3a2e' },
+  captain: { coat: '#7a1f2b', trim: '#f2c14e', skin: '#e8b088', pants: '#2b2438' },
+};
+function drawSprite(ctx, cls, cx, cy, s) {
+  const st = SPRITE_STYLE[cls] || SPRITE_STYLE.guard;
+  const ink = 'rgba(16,20,30,.85)';
+  ctx.save();
+  ctx.translate(cx, cy); ctx.scale(s, s);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const poly = (pts, fill, lw) => {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = lw || 2; ctx.stroke();
+  };
+  const circ = (x, y, r, fill, lw) => {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = lw || 2; ctx.stroke();
+  };
+  const limb = (x1, y1, x2, y2, w, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  };
+  const wide = cls === 'brute' ? 1.45 : cls === 'captain' ? 1.15 : 1;
+  const robe = cls === 'tide';
+
+  // Legs + boots (robe classes hide them under the hem).
+  if (!robe) {
+    limb(-6 * wide, 12, -8 * wide, 24, 7, st.pants);
+    limb(6 * wide, 12, 9 * wide, 24, 7, st.pants);
+    poly([[-13 * wide, 24], [-3 * wide, 24], [-3 * wide, 28], [-14 * wide, 28]], '#2b2118', 1.5);
+    poly([[4 * wide, 24], [14 * wide, 24], [15 * wide, 28], [4 * wide, 28]], '#2b2118', 1.5);
+  }
+  // Back-layer gear: quiver, coat tails, club shaft.
+  if (cls === 'crane') {
+    poly([[-17, -14], [-9, -17], [-6, 4], [-14, 6]], '#6e4f2c');
+    limb(-14, -15, -17, -26, 2.5, '#d8c9a3'); limb(-10, -16, -11, -28, 2.5, '#d8c9a3');
+    poly([[-20, -30], [-14, -30], [-17, -24]], '#f0564a', 1.2);
+    poly([[-14, -32], [-8, -32], [-11, -26]], '#f0564a', 1.2);
+  }
+  if (cls === 'captain') poly([[-13, 2], [13, 2], [17, 27], [6, 22], [0, 28], [-6, 22], [-17, 27]], '#5e1620');
+  if (cls === 'brute') limb(10, -6, 24, -26, 6, '#6e4f2c');
+
+  // Torso: trapezoid coat (robe flares to the feet), belt, trim stripe.
+  const tw = 12 * wide;
+  poly([[-tw, -8], [tw, -8], [tw + (robe ? 7 : 2), robe ? 27 : 15],
+        [-tw - (robe ? 7 : 2), robe ? 27 : 15]], st.coat);
+  ctx.fillStyle = st.trim; ctx.fillRect(-2, -8, 4, robe ? 32 : 20);
+  if (!robe) { ctx.fillStyle = '#3a2a1a'; ctx.fillRect(-tw - 1, 8, (tw + 1) * 2, 5); }
+  if (robe) {  // wave hem
+    ctx.strokeStyle = st.trim; ctx.lineWidth = 3; ctx.beginPath();
+    for (let i = 0; i <= 4; i++) {
+      const x = -16 + i * 8, y = 21 + (i % 2 ? -3 : 3);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  if (cls === 'brute') {  // bare chest V + big belt buckle
+    poly([[-9, -8], [9, -8], [0, 4]], st.skin);
+    ctx.fillStyle = '#f2c14e'; ctx.fillRect(-5, 7, 10, 7);
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.strokeRect(-5, 7, 10, 7);
+  }
+  if (cls === 'captain') {  // gold epaulettes + star badge
+    circ(-13, -8, 5, st.trim); circ(13, -8, 5, st.trim);
+    ctx.fillStyle = '#ffd34d'; ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.fillText('★', 0, 2); ctx.textAlign = 'left';
+  }
+  if (cls === 'runner') poly([[8, 6], [19, 9], [17, 19], [7, 16]], '#8a6a3b'); // satchel
+  if (cls === 'slinger') circ(-13, 13, 6, '#8a6a3b');                          // stone pouch
+
+  // Arms (sleeve then hand), posed per class below with the weapon.
+  const armW = cls === 'brute' ? 10 : 7;
+  if (cls === 'slinger') { limb(-10, -4, -17, 8, armW, st.coat); limb(10, -4, 19, -18, armW, st.coat); }
+  else if (cls === 'brute') { limb(-15, -4, -22, 10, armW, st.skin); limb(15, -4, 21, -14, armW, st.skin); }
+  else if (cls === 'crane') { limb(-10, -4, -4, 4, armW, st.coat); limb(10, -4, 20, -2, armW, st.coat); }
+  else { limb(-tw + 1, -4, -tw - 6, 8, armW, st.coat); limb(tw - 1, -4, tw + 6, 8, armW, st.coat); }
+  circ(-tw - 6, 9, 3.6, st.skin, 1.5);
+  if (cls !== 'slinger' && cls !== 'brute') circ(tw + 6, 9, 3.6, st.skin, 1.5);
+
+  // Head + face.
+  const hr = cls === 'brute' ? 11.5 : 10;
+  circ(0, -18, hr, st.skin);
+  ctx.fillStyle = '#1c2433';
+  ctx.beginPath(); ctx.arc(-3.6, -18, 1.5, 0, 7); ctx.arc(3.6, -18, 1.5, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#8a5a3b'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(0, -13.5, 3.4, 0.25, Math.PI - 0.25); ctx.stroke();
+  if (cls === 'brute') poly([[-8, -12], [8, -12], [5, -3], [-5, -3]], '#4a3423'); // beard
+
+  // Hats / hair — the fastest class tell after the weapon.
+  if (cls === 'guard') {            // steel helm + cyan plume
+    ctx.beginPath(); ctx.arc(0, -19, 11, Math.PI, 0); ctx.closePath();
+    ctx.fillStyle = '#b9c9d9'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#8fa9c4'; ctx.fillRect(-11, -21, 22, 4);
+    poly([[-3, -29], [7, -34], [4, -27], [-1, -26]], '#38bdf8', 1.5);
+  } else if (cls === 'net' || cls === 'crane') {  // hood
+    ctx.beginPath(); ctx.arc(0, -18, 12.5, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.lineTo(9, -9); ctx.lineTo(-9, -9); ctx.closePath();
+    ctx.fillStyle = cls === 'net' ? '#0a5c66' : '#14532d'; ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+    circ(0, -18, 8.6, st.skin, 0);
+    ctx.fillStyle = '#1c2433';
+    ctx.beginPath(); ctx.arc(-3.2, -18, 1.4, 0, 7); ctx.arc(3.2, -18, 1.4, 0, 7); ctx.fill();
+  } else if (cls === 'tide') {      // tall bent wave-hat
+    poly([[-12, -24], [12, -24], [3, -44], [13, -40], [6, -33]], '#1d3a8f');
+    ctx.fillStyle = '#16306e'; ctx.fillRect(-13, -26, 26, 5);
+    circ(12, -40, 3.4, '#7fd4ff', 1.2);
+  } else if (cls === 'runner') {    // red bandana + tails
+    ctx.beginPath(); ctx.arc(0, -19, 10.5, Math.PI, 0); ctx.closePath();
+    ctx.fillStyle = '#d63a2a'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+    poly([[9, -24], [19, -19], [10, -16]], '#d63a2a', 1.5);
+    circ(0, -25, 2.6, '#ffd34d', 1);
+  } else if (cls === 'slinger') {   // flat cap
+    poly([[-11, -24], [11, -24], [8, -30], [-8, -30]], '#6d2a2e');
+    ctx.fillStyle = '#572226'; ctx.fillRect(4, -25, 12, 3.5);
+  } else if (cls === 'captain') {   // tricorn, gold trim
+    poly([[-17, -24], [-6, -34], [6, -34], [17, -24], [8, -21], [-8, -21]], '#241d33');
+    ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(-16, -24.5); ctx.quadraticCurveTo(0, -19, 16, -24.5); ctx.stroke();
+    circ(0, -27, 3, '#f2c14e', 1);
+  }
+
+  // Weapons — drawn last, in front of the body.
+  if (cls === 'guard') {            // kite shield + spear
+    limb(19, -26, 19, 26, 3.5, '#6e4f2c');
+    poly([[15, -26], [23, -26], [19, -38]], '#d7e5f2', 1.5);
+    poly([[-19, -10], [-1, -10], [-2, 12], [-10, 24], [-18, 12]], '#1c6fb8');
+    poly([[-15, -6], [-5, -6], [-6, 10], [-10, 18], [-14, 10]], '#2f8fd6', 1.5);
+    ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(-10, 14);
+    ctx.moveTo(-14, 2); ctx.lineTo(-6, 2); ctx.stroke();
+  } else if (cls === 'net') {      // casting net, mesh + weights
+    circ(20, 2, 14, 'rgba(210,240,245,.28)');
+    ctx.strokeStyle = 'rgba(240,250,252,.95)'; ctx.lineWidth = 1.4;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath(); ctx.moveTo(20 + i * 6, -10); ctx.lineTo(20 + i * 6, 14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(8, 2 + i * 6); ctx.lineTo(32, 2 + i * 6); ctx.stroke();
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      circ(20 + Math.cos(a) * 14, 2 + Math.sin(a) * 14, 2.2, '#8fa9c4', 1);
+    }
+    limb(12, 8, 9, 2, 2.5, '#c9a86a');
+  } else if (cls === 'tide') {     // staff with wave orb
+    limb(-19, -30, -19, 26, 4, '#4a3a6e');
+    circ(-19, -34, 7.5, '#38bdf8');
+    ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2.4; ctx.beginPath();
+    ctx.moveTo(-24, -34); ctx.quadraticCurveTo(-21, -39, -19, -34);
+    ctx.quadraticCurveTo(-17, -29, -14, -34); ctx.stroke();
+  } else if (cls === 'crane') {    // longbow + nocked arrow
+    ctx.strokeStyle = '#6e4f2c'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(14, -2, 24, -1.25, 1.25); ctx.stroke();
+    const bx = 14 + Math.cos(1.25) * 24, by = Math.sin(1.25) * 24;
+    ctx.strokeStyle = '#e8e2d2'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(bx, -2 - by); ctx.lineTo(8, -2); ctx.lineTo(bx, -2 + by); ctx.stroke();
+    limb(-2, -2, 34, -2, 2.6, '#d8c9a3');
+    poly([[34, -5.5], [34, 1.5], [42, -2]], '#d7e5f2', 1.2);
+  } else if (cls === 'runner') {   // dagger
+    limb(15, 9, 21, 3, 3.5, '#3a2a1a');
+    poly([[20, 4], [31, -8], [24, 7]], '#d7e5f2', 1.5);
+  } else if (cls === 'brute') {    // spiked club over the shoulder
+    circ(21, -15, 4.5, '#d99a6c', 1.5);
+    limb(18, -12, 27, -30, 8, '#7a5c36');
+    circ(28, -32, 8, '#8a6a3b');
+    for (const [x, y] of [[23, -38], [31, -39], [35, -31], [24, -26]])
+      poly([[x - 3, y + 3], [x + 3, y + 3], [x, y - 4]], '#c9c9c9', 1);
+  } else if (cls === 'slinger') {  // whirling sling + stone
+    circ(19, -19, 3.8, st.skin, 1.5);
+    ctx.strokeStyle = '#e8e2d2'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(19, -19); ctx.lineTo(30, -34); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(19, -19); ctx.lineTo(12, -36); ctx.stroke();
+    circ(21, -37, 5.5, '#9aa3ad');
+  } else if (cls === 'captain') {  // curved cutlass
+    limb(15, 9, 20, 4, 3.5, '#3a2a1a');
+    ctx.beginPath();
+    ctx.moveTo(19, 5); ctx.quadraticCurveTo(34, -4, 36, -20);
+    ctx.quadraticCurveTo(28, -6, 22, 8); ctx.closePath();
+    ctx.fillStyle = '#d7e5f2'; ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.8; ctx.stroke();
+    circ(19, 7, 3.4, '#f2c14e', 1.2);
+  }
+  ctx.restore();
+}
+
 function drawUnit(ctx, u) {
-  const C = TL.COLORS, cx = TL.tileCX(u.x), cy = TL.tileCY(u.y) - 4;
+  const C = TL.COLORS, cx = TL.tileCX(u.x), cy = TL.tileCY(u.y) - 2;
   const mine = u.side === 'player';
   const done = mine && u.hasActed && TL.state.phase === 'player';
   ctx.save();
   if (done) ctx.globalAlpha = 0.55;
-  // shadow + token
+  // ground shadow + side ring: blue ring = warden, red ring = smuggler
   ctx.fillStyle = 'rgba(0,0,0,.35)';
-  ctx.beginPath(); ctx.ellipse(cx, cy + 25, 24, 7, 0, 0, 7); ctx.fill();
-  const grad = ctx.createRadialGradient(cx - 8, cy - 10, 4, cx, cy, 27);
-  grad.addColorStop(0, mine ? '#7cc7ff' : '#ff9d94');
-  grad.addColorStop(1, mine ? C.playerDark : C.enemyDark);
-  ctx.fillStyle = grad;
-  ctx.beginPath(); ctx.arc(cx, cy, 25, 0, 7); ctx.fill();
-  ctx.lineWidth = u.cls === 'captain' ? 4.5 : 3.5;
-  ctx.strokeStyle = u.cls === 'captain' ? C.gold : (mine ? '#cfeaff' : '#ffd2cc');
-  ctx.stroke();
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 23px system-ui, sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(u.glyph, cx, cy + 1);
-  ctx.textBaseline = 'alphabetic';
+  ctx.beginPath(); ctx.ellipse(cx, cy + 27, 25, 7.5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = mine ? 'rgba(63,169,245,.30)' : 'rgba(240,86,74,.32)';
+  ctx.beginPath(); ctx.ellipse(cx, cy + 26, 27, 9, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = u.cls === 'captain' ? C.gold : (mine ? '#7cc7ff' : '#ff9d94');
+  ctx.lineWidth = u.cls === 'captain' ? 4 : 3;
+  ctx.beginPath(); ctx.ellipse(cx, cy + 26, 27, 9, 0, 0, 7); ctx.stroke();
+  drawSprite(ctx, u.cls, cx, cy, 1);
   // HP bar + number
-  const bw = 52, bx = cx - bw / 2, by = cy + 28;
+  const bw = 52, bx = cx - bw / 2, by = cy + 31;
   ctx.fillStyle = 'rgba(8,14,24,.85)';
   rr(ctx, bx - 2, by - 2, bw + 4, 13, 4); ctx.fill();
   const frac = Math.max(0, u.hp / u.maxHp);
   ctx.fillStyle = frac > 0.5 ? C.good : frac > 0.25 ? C.gold : C.bad;
   if (frac > 0) { rr(ctx, bx, by, bw * frac, 9, 3); ctx.fill(); }
   ctx.fillStyle = '#fff'; ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
   ctx.fillText(u.hp + '/' + u.maxHp, cx, by + 8.5);
   // status badges
   if (u.slowed) {
     ctx.fillStyle = '#1d6fb8';
-    ctx.beginPath(); ctx.arc(cx + 21, cy - 20, 10, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 24, cy - 26, 10, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#bfe9ff'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui, sans-serif';
-    ctx.fillText('~', cx + 21, cy - 16);
+    ctx.fillText('~', cx + 24, cy - 22);
   }
   if (done) {
     ctx.fillStyle = '#2e7d46';
-    ctx.beginPath(); ctx.arc(cx + 21, cy - 20, 10, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 24, cy - 26, 10, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = 'bold 12px system-ui, sans-serif';
-    ctx.fillText('✓', cx + 21, cy - 16);
+    ctx.fillText('✓', cx + 24, cy - 22);
   }
   ctx.restore();
   if (TL.state.selected && TL.state.selected.id === u.id) {
     ctx.strokeStyle = C.gold; ctx.lineWidth = 3.5;
     ctx.setLineDash([7, 5]);
-    ctx.beginPath(); ctx.arc(cx, cy, 31, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy - 2, 35, 0, 7); ctx.stroke();
     ctx.setLineDash([]);
   }
   ctx.textAlign = 'left';
@@ -326,10 +578,10 @@ function drawBanner(ctx) {
 
 function drawFloats(ctx) {
   const now = Date.now();
-  TL.floats = TL.floats.filter((f) => now - f.born < TL.FLOAT_MS);
+  if (!TL.shot) TL.floats = TL.floats.filter((f) => now - f.born < TL.FLOAT_MS);
   ctx.textAlign = 'center';
   for (const f of TL.floats) {
-    const age = now - f.born;
+    const age = TL.shot ? 260 : now - f.born;  // staged shots freeze floats mid-rise
     if (age < 0) continue;                       // staggered, not born yet
     const t = age / TL.FLOAT_MS;                 // 0..1 over ~0.9 s
     const rise = (1 - (1 - t) * (1 - t)) * 42;   // ease-out climb
@@ -425,19 +677,17 @@ function drawUnitCard(ctx, x, y, w) {
     ctx.fillStyle = C.ink; ctx.font = 'bold 16px system-ui, sans-serif';
     ctx.fillText('Select a harbor warden', x + 14, y + 30);
     ctx.fillStyle = C.dim; ctx.font = '13.5px system-ui, sans-serif';
-    ctx.fillText('Blue tiles = move · Red foe = attack in range.', x + 14, y + 54);
+    ctx.fillText('Cyan tiles = move range · red brackets = attack range.', x + 14, y + 54);
     ctx.fillText('Roofs give +2 DEF and +1 range. Cargo cover +1 DEF.', x + 14, y + 74);
     ctx.fillText('Watch the gauge: Low Market floods at High Tide!', x + 14, y + 94);
     return;
   }
   const mine = sel.side === 'player';
-  ctx.fillStyle = mine ? C.playerDark : C.enemyDark;
-  ctx.beginPath(); ctx.arc(x + 34, y + 36, 24, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.textAlign = 'center'; ctx.fillText(sel.glyph, x + 34, y + 44);
-  ctx.textAlign = 'left';
-  ctx.font = 'bold 19px system-ui, sans-serif';
+  ctx.fillStyle = mine ? 'rgba(63,169,245,.22)' : 'rgba(240,86,74,.22)';
+  ctx.beginPath(); ctx.arc(x + 34, y + 34, 27, 0, 7); ctx.fill();
+  ctx.strokeStyle = mine ? '#7cc7ff' : '#ff9d94'; ctx.lineWidth = 2.5; ctx.stroke();
+  drawSprite(ctx, sel.cls, x + 34, y + 36, 0.72);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 19px system-ui, sans-serif';
   ctx.fillText(sel.name, x + 70, y + 32);
   ctx.fillStyle = C.dim; ctx.font = '12.5px system-ui, sans-serif';
   const ter = TL.terrainAt(sel.x, sel.y);
@@ -537,11 +787,9 @@ function drawRoster(ctx, x, y, w) {
     g.units.forEach((u, i) => {
       const ry = y + 20 + i * 17;
       ctx.globalAlpha = u.hp > 0 ? 1 : 0.35;
-      ctx.fillStyle = u.side === 'player' ? C.playerDark : C.enemyDark;
-      ctx.beginPath(); ctx.arc(gx + 8, ry + 5, 7.5, 0, 7); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 9.5px system-ui, sans-serif';
-      ctx.textAlign = 'center'; ctx.fillText(u.glyph, gx + 8, ry + 8.5);
-      ctx.textAlign = 'left';
+      ctx.fillStyle = u.side === 'player' ? 'rgba(63,169,245,.25)' : 'rgba(240,86,74,.25)';
+      ctx.beginPath(); ctx.arc(gx + 9, ry + 6, 8.5, 0, 7); ctx.fill();
+      drawSprite(ctx, u.cls, gx + 9, ry + 7, 0.24);
       ctx.fillStyle = C.ink; ctx.font = '12px system-ui, sans-serif';
       const short = u.name.replace('Harbor ', '').replace('Captain ', 'Capt. ');
       ctx.fillText(short + (u.slowed && u.hp > 0 ? ' ~' : '') +
